@@ -756,3 +756,346 @@ function validarFormularioReclamo(evento) {
 
     form.reset();
 }
+// ==========================================
+// CUARTA ENTREGA: CLASE, ARREGLOS 1D/2D, CRUD Y PERSISTENCIA
+// ==========================================
+
+const CLAVE_STORAGE_CATALOGO = "catalogoBellezaSerena_v1";
+const MATRIZ_INICIAL_RESPALDO = matrizTratamientos.map((fila) => fila.slice());
+
+function cargarCatalogoPersistido() {
+    try {
+        const guardado = localStorage.getItem(CLAVE_STORAGE_CATALOGO);
+        if (guardado) {
+            const parsed = JSON.parse(guardado);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                matrizTratamientos.length = 0;
+                parsed.forEach((fila) => {
+                    matrizTratamientos.push([
+                        String(fila[0]),
+                        String(fila[1]),
+                        Number(fila[2]),
+                        Number(fila[3])
+                    ]);
+                });
+            }
+        } else {
+            localStorage.setItem(CLAVE_STORAGE_CATALOGO, JSON.stringify(matrizTratamientos));
+        }
+    } catch (e) {
+        console.warn("No se pudo leer localStorage del catálogo:", e);
+    }
+}
+
+function guardarCatalogoPersistido() {
+    try {
+        localStorage.setItem(CLAVE_STORAGE_CATALOGO, JSON.stringify(matrizTratamientos));
+    } catch (e) {
+        console.warn("No se pudo guardar en localStorage:", e);
+    }
+}
+
+cargarCatalogoPersistido();
+
+class GestorCatalogoSpa {
+    constructor(matrizInicial) {
+        this.matriz = matrizInicial;
+        this.categoriasValidas = ["SRV", "PRD", "PRM"];
+        this.umbralesCantidad = [1, 3];
+        this.porcentajesDescuento = [0.05, 0.15];
+    }
+
+    calcularCotizacion(codigo, cantidad) {
+        const idx = this.buscarIndice(codigo);
+        if (idx === -1) return null;
+
+        const precioUnitario = Number(this.matriz[idx][2]);
+        const cant = Number(cantidad);
+        const subtotal = precioUnitario * cant;
+
+        let tasaDescuento = this.porcentajesDescuento[0];
+        if (cant >= this.umbralesCantidad[1]) {
+            tasaDescuento = this.porcentajesDescuento[1];
+        }
+
+        const descuento = subtotal * tasaDescuento;
+        const total = subtotal - descuento;
+
+        return {
+            codigo: this.matriz[idx][0],
+            nombre: this.matriz[idx][1],
+            precioUnitario,
+            cantidad: cant,
+            subtotal,
+            tasaDescuento,
+            descuento,
+            total
+        };
+    }
+
+    calcularEstadisticasCatalogo() {
+        if (!this.matriz.length) {
+            return { totalItems: 0, precioPromedio: 0, valorInventario: 0 };
+        }
+        let sumaPrecios = 0;
+        let valorInventario = 0;
+
+        for (let i = 0; i < this.matriz.length; i++) {
+            const precio = Number(this.matriz[i][2]);
+            const stock = Number(this.matriz[i][3]);
+            sumaPrecios += precio;
+            valorInventario += precio * stock;
+        }
+
+        return {
+            totalItems: this.matriz.length,
+            precioPromedio: sumaPrecios / this.matriz.length,
+            valorInventario
+        };
+    }
+
+    mostrar(lista = this.matriz, titulo = "Tarifario y Disponibilidad Oficial") {
+        generarReporteCatalogo(lista, titulo);
+        cargarSelectorTratamientos();
+        cargarSelectorReservaCompleto();
+        this.renderizarEstadisticas();
+    }
+
+    renderizarEstadisticas() {
+        const statsBox = document.getElementById("estadisticas-crud-spa");
+        if (!statsBox) return;
+
+        const stats = this.calcularEstadisticasCatalogo();
+        statsBox.innerHTML = `
+            <span><strong>Registros:</strong> ${stats.totalItems}</span>
+            <span><strong>Tarifa promedio:</strong> S/ ${stats.precioPromedio.toFixed(2)}</span>
+            <span><strong>Valor total stock:</strong> S/ ${stats.valorInventario.toFixed(2)}</span>
+        `;
+    }
+
+    buscarIndice(codigo) {
+        const codigoLimpio = String(codigo || "").trim().toUpperCase();
+        for (let i = 0; i < this.matriz.length; i++) {
+            if (String(this.matriz[i][0]).toUpperCase() === codigoLimpio) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    buscarPorTexto(termino) {
+        const q = String(termino || "").trim().toLowerCase();
+        if (!q) {
+            this.mostrar(this.matriz, "Tarifario y Disponibilidad Oficial");
+            return;
+        }
+
+        const filtrados = [];
+        for (let i = 0; i < this.matriz.length; i++) {
+            const codigo = String(this.matriz[i][0]).toLowerCase();
+            const nombre = String(this.matriz[i][1]).toLowerCase();
+            if (codigo.includes(q) || nombre.includes(q)) {
+                filtrados.push(this.matriz[i]);
+            }
+        }
+
+        this.mostrar(filtrados, `Resultados de búsqueda: "${termino.trim()}"`);
+    }
+
+    insertar(codigo, nombre, precio, stock) {
+        const cod = String(codigo || "").trim().toUpperCase();
+        const nom = String(nombre || "").trim();
+        const prec = Number(precio);
+        const cant = parseInt(stock, 10);
+
+        const prefijo = cod.slice(0, 3);
+        if (!cod || !this.categoriasValidas.includes(prefijo)) {
+            return { ok: false, msg: "El código debe iniciar con SRV, PRD o PRM (ej. SRV04, PRD04, PRM04)." };
+        }
+        if (nom.length < 3) {
+            return { ok: false, msg: "Ingresa un nombre válido (mínimo 3 caracteres)." };
+        }
+        if (isNaN(prec) || prec <= 0) {
+            return { ok: false, msg: "Ingresa una tarifa mayor a 0." };
+        }
+        if (!Number.isInteger(cant) || cant < 0) {
+            return { ok: false, msg: "Ingresa un stock o cupos entero de 0 o más." };
+        }
+        if (this.buscarIndice(cod) !== -1) {
+            return { ok: false, msg: `Ya existe un registro con el código ${cod}. Usa Editar.` };
+        }
+
+        this.matriz.push([cod, nom, Number(prec.toFixed(2)), cant]);
+        guardarCatalogoPersistido();
+        this.mostrar(this.matriz, "Tarifario Actualizado (Nuevo Registro Guardado)");
+        return { ok: true, msg: `Se insertó y guardó "${nom}" (${cod}) correctamente.` };
+    }
+
+    editar(codigo, nuevoNombre, nuevoPrecio, nuevoStock) {
+        const idx = this.buscarIndice(codigo);
+        if (idx === -1) {
+            return { ok: false, msg: "No se encontró el código indicado para editar." };
+        }
+
+        const nom = String(nuevoNombre || "").trim();
+        const prec = Number(nuevoPrecio);
+        const cant = parseInt(nuevoStock, 10);
+
+        if (nom.length < 3) {
+            return { ok: false, msg: "El nombre debe tener al menos 3 caracteres." };
+        }
+        if (isNaN(prec) || prec <= 0) {
+            return { ok: false, msg: "La tarifa debe ser mayor a 0." };
+        }
+        if (!Number.isInteger(cant) || cant < 0) {
+            return { ok: false, msg: "El stock/cupos debe ser un entero mayor o igual a 0." };
+        }
+
+        this.matriz[idx][1] = nom;
+        this.matriz[idx][2] = Number(prec.toFixed(2));
+        this.matriz[idx][3] = cant;
+
+        guardarCatalogoPersistido();
+        this.mostrar(this.matriz, "Tarifario Actualizado (Cambios Guardados)");
+        return { ok: true, msg: `Registro ${this.matriz[idx][0]} actualizado y guardado.` };
+    }
+
+    eliminar(codigo) {
+        const idx = this.buscarIndice(codigo);
+        if (idx === -1) {
+            return { ok: false, msg: "No se encontró ningún registro con ese código para eliminar." };
+        }
+
+        const eliminado = this.matriz.splice(idx, 1)[0];
+        guardarCatalogoPersistido();
+        this.mostrar(this.matriz, "Tarifario Actualizado (Registro Eliminado)");
+        return { ok: true, msg: `Se eliminó "${eliminado[1]}" (${eliminado[0]}).` };
+    }
+
+    ordenar(criterio = "precio", ascendente = true) {
+        const copia = this.matriz.slice();
+        const n = copia.length;
+
+        for (let i = 0; i < n - 1; i++) {
+            for (let j = 0; j < n - 1 - i; j++) {
+                let debeIntercambiar = false;
+                if (criterio === "nombre") {
+                    const a = String(copia[j][1]).toLowerCase();
+                    const b = String(copia[j + 1][1]).toLowerCase();
+                    debeIntercambiar = ascendente ? a > b : a < b;
+                } else {
+                    const a = Number(copia[j][2]);
+                    const b = Number(copia[j + 1][2]);
+                    debeIntercambiar = ascendente ? a > b : a < b;
+                }
+
+                if (debeIntercambiar) {
+                    const temp = copia[j];
+                    copia[j] = copia[j + 1];
+                    copia[j + 1] = temp;
+                }
+            }
+        }
+
+        const etiqueta = criterio === "nombre"
+            ? (ascendente ? "Nombre (A - Z)" : "Nombre (Z - A)")
+            : (ascendente ? "Menor a Mayor Tarifa" : "Mayor a Menor Tarifa");
+
+        this.mostrar(copia, `Tarifario Ordenado (${etiqueta})`);
+    }
+}
+
+const gestorSpa = new GestorCatalogoSpa(matrizTratamientos);
+
+function restablecerCatalogoOriginal() {
+    matrizTratamientos.length = 0;
+    MATRIZ_INICIAL_RESPALDO.forEach((fila) => matrizTratamientos.push(fila.slice()));
+    guardarCatalogoPersistido();
+    gestorSpa.mostrar(matrizTratamientos, "Tarifario Original Restaurado");
+    mostrarMensajeCrud("Catálogo restaurado a sus valores iniciales.", false);
+}
+
+function mostrarMensajeCrud(texto, esError = false) {
+    const caja = document.getElementById("mensaje-crud-spa");
+    if (!caja) return;
+    caja.textContent = texto;
+    caja.style.display = "block";
+    caja.style.color = esError ? "#8f2430" : "#2f5e42";
+}
+
+function ejecutarInsertarCrud() {
+    const codigo = document.getElementById("crud-codigo")?.value || "";
+    const nombre = document.getElementById("crud-nombre")?.value || "";
+    const precio = document.getElementById("crud-precio")?.value || "";
+    const stock = document.getElementById("crud-stock")?.value || "";
+
+    const res = gestorSpa.insertar(codigo, nombre, precio, stock);
+    mostrarMensajeCrud(res.msg, !res.ok);
+    if (res.ok) limpiarCamposCrud();
+}
+
+function cargarEnFormularioCrud() {
+    const codigo = document.getElementById("crud-codigo")?.value || "";
+    const idx = gestorSpa.buscarIndice(codigo);
+    if (idx === -1) {
+        mostrarMensajeCrud("Ingresa un código existente (ej. SRV01 o PRD01) para cargar sus datos.", true);
+        return;
+    }
+
+    const item = matrizTratamientos[idx];
+    if (document.getElementById("crud-codigo")) document.getElementById("crud-codigo").value = item[0];
+    if (document.getElementById("crud-nombre")) document.getElementById("crud-nombre").value = item[1];
+    if (document.getElementById("crud-precio")) document.getElementById("crud-precio").value = item[2];
+    if (document.getElementById("crud-stock")) document.getElementById("crud-stock").value = item[3];
+    mostrarMensajeCrud(`Datos de ${item[0]} cargados. Modifica y pulsa "Guardar Cambios".`, false);
+}
+
+function ejecutarEditarCrud() {
+    const codigo = document.getElementById("crud-codigo")?.value || "";
+    const nombre = document.getElementById("crud-nombre")?.value || "";
+    const precio = document.getElementById("crud-precio")?.value || "";
+    const stock = document.getElementById("crud-stock")?.value || "";
+
+    const res = gestorSpa.editar(codigo, nombre, precio, stock);
+    mostrarMensajeCrud(res.msg, !res.ok);
+    if (res.ok) limpiarCamposCrud();
+}
+
+function ejecutarEliminarCrud() {
+    const codigo = document.getElementById("crud-codigo")?.value || "";
+    if (!codigo.trim()) {
+        mostrarMensajeCrud("Escribe el código del registro que deseas eliminar.", true);
+        return;
+    }
+
+    const confirma = confirm(`¿Seguro que deseas eliminar el registro con código "${codigo.trim().toUpperCase()}"?`);
+    if (!confirma) return;
+
+    const res = gestorSpa.eliminar(codigo);
+    mostrarMensajeCrud(res.msg, !res.ok);
+    if (res.ok) limpiarCamposCrud();
+}
+
+function ejecutarBuscarCrud() {
+    const texto = document.getElementById("crud-buscar")?.value || "";
+    gestorSpa.buscarPorTexto(texto);
+}
+
+function limpiarCamposCrud() {
+    ["crud-codigo", "crud-nombre", "crud-precio", "crud-stock"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    gestorSpa.mostrar(matrizTratamientos, "Tarifario y Disponibilidad Oficial");
+});
+
+// También guarda en localStorage cuando se realiza una cotización que descuenta stock
+const _procesarCotizacionOriginal = procesarCotizacionFormulario;
+procesarCotizacionFormulario = function(evento) {
+    _procesarCotizacionOriginal(evento);
+    guardarCatalogoPersistido();
+    gestorSpa.renderizarEstadisticas();
+};

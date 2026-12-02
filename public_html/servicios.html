@@ -180,6 +180,35 @@
 
     <div id="seccion-reporte-js"></div>
 
+<section id="panel-gestion-crud" class="panel-crud-spa">
+    <div class="crud-cabecera">
+        <h3>Gestión de Servicios, Productos y Promociones</h3>
+        <div id="estadisticas-crud-spa" class="estadisticas-crud"></div>
+    </div>
+
+    <div class="crud-fila-buscar">
+        <input type="text" id="crud-buscar" class="crud-input" placeholder="Buscar por código o nombre (ej. Masaje, PRD01)...">
+        <button type="button" class="crud-btn" onclick="ejecutarBuscarCrud()">Buscar</button>
+        <button type="button" class="crud-btn crud-btn-secundario" onclick="gestorSpa.ordenar('nombre', true)">Ordenar A-Z</button>
+        <button type="button" class="crud-btn crud-btn-secundario" onclick="restablecerCatalogoOriginal()">Restaurar Original</button>
+    </div>
+
+    <div class="crud-fila-campos">
+        <input type="text" id="crud-codigo" class="crud-input" placeholder="Código (SRV04, PRD04, PRM04)">
+        <input type="text" id="crud-nombre" class="crud-input" placeholder="Nombre del tratamiento o producto">
+        <input type="number" id="crud-precio" class="crud-input" step="0.50" min="0.50" placeholder="Tarifa (S/)">
+        <input type="number" id="crud-stock" class="crud-input" min="0" placeholder="Cupos / Stock">
+    </div>
+
+    <div class="crud-fila-acciones">
+        <button type="button" class="crud-btn" onclick="ejecutarInsertarCrud()">Insertar</button>
+        <button type="button" class="crud-btn crud-btn-secundario" onclick="cargarEnFormularioCrud()">Cargar para Editar</button>
+        <button type="button" class="crud-btn" onclick="ejecutarEditarCrud()">Guardar Cambios</button>
+        <button type="button" class="crud-btn crud-btn-peligro" onclick="ejecutarEliminarCrud()">Eliminar</button>
+    </div>
+
+    <p id="mensaje-crud-spa" class="crud-mensaje" style="display:none;"></p>
+</section> 
     <div class="panel-cotizador-profesional">
         <h3>Calcula tu Cotización</h3>
 
